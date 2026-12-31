@@ -1,3 +1,4 @@
+import traceback
 from datetime import datetime, timedelta
 
 import discord
@@ -46,6 +47,43 @@ class Bot:
             """Creates categories, channels, and roles for current season."""
             print(f"Recieved setup command from user {interaction.user}")
             await self.interface.setup(interaction)
+
+        @self.bot.tree.command(description="Choose the current season of Dunderligan.", guild=self.guild)
+        async def set_season(interaction: discord.Interaction):
+            """Lets an admin choose which season checkin and setup should use."""
+            print(f"Recieved set_season command from user {interaction.user}")
+            await self.interface.set_season(interaction)
+
+        @self.bot.tree.command(description="Choose which role can use the bot's admin commands.", guild=self.guild)
+        async def set_admin_role(interaction: discord.Interaction, role: discord.Role):
+            """Lets a server administrator choose the admin role."""
+            print(f"Recieved set_admin_role command from user {interaction.user}")
+            await self.interface.set_admin_role(interaction, role)
+
+        @self.bot.tree.command(description="Choose which role captains receive at checkin.", guild=self.guild)
+        async def set_captain_role(interaction: discord.Interaction, role: discord.Role):
+            """Lets an admin choose the captain role."""
+            print(f"Recieved set_captain_role command from user {interaction.user}")
+            await self.interface.set_captain_role(interaction, role)
+
+        @self.bot.tree.command(description="Choose which role observers have.", guild=self.guild)
+        async def set_observer_role(interaction: discord.Interaction, role: discord.Role):
+            """Lets an admin choose the observer role."""
+            print(f"Recieved set_observer_role command from user {interaction.user}")
+            await self.interface.set_observer_role(interaction, role)
+
+        @self.bot.tree.error
+        async def on_command_error(interaction: discord.Interaction, error: discord.app_commands.AppCommandError):
+            """Makes sure that the user gets an answer even when something unexpected happens."""
+            traceback.print_exception(error)
+            message = "FEL: Något oväntat gick fel. Kontakta admin."
+            try:
+                if interaction.response.is_done():
+                    await interaction.followup.send(message, ephemeral=True)
+                else:
+                    await interaction.response.send_message(message, ephemeral=True)
+            except discord.HTTPException as e:
+                print(f"Couldn't tell {interaction.user} about the error: {e}")
 
     def get_tasks(self):
         return [self._start_bot()]

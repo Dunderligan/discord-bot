@@ -24,9 +24,11 @@ class CreatedObject:
 
 
 @dataclass
-class LinkedUser:
+class Checkin:
+    """Class linking a discord user to a player for a specific season."""
+
+    season_id: str
     discord_id: int
     player_id: str
     battletag: str
-    linked_at: datetime
-    checked_in: bool
+    checked_in_at: datetime

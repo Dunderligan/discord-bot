@@ -1,6 +1,6 @@
 import sqlite3
 
-from backend.database_models import CreatedObject, DiscordObject, LinkedUser
+from backend.database_models import Checkin, CreatedObject, DiscordObject
 
 # The preset list of existing discord objects
 DISCORD_OBJECTS = [
@@ -38,12 +38,18 @@ class Connection:
                 team_id TEXT
             );
 
-            CREATE table IF NOT EXISTS linked_user (
-                discord_id INTEGER PRIMARY KEY,
+            CREATE table IF NOT EXISTS checkin (
+                season_id TEXT NOT NULL,
+                discord_id INTEGER NOT NULL,
                 player_id TEXT NOT NULL,
                 battletag TEXT NOT NULL,
-                linked_at TEXT NOT NULL,
-                checked_in BOOLEAN NOT NULL
+                checked_in_at TEXT NOT NULL,
+                PRIMARY KEY (season_id, discord_id)
+            );
+
+            CREATE table IF NOT EXISTS setting (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
             );
             COMMIT;
             """)
@@ -65,19 +71,30 @@ class Connection:
         )
         self.connection.commit()
 
-    def insert_linked_user(self, user: LinkedUser) -> None:
+    def upsert_checkin(self, checkin: Checkin) -> None:
         cursor = self.create_cursor()
         cursor.execute(
-            "INSERT INTO linked_user (discord_id, player_id, battletag, linked_at, checked_in) VALUES (?, ?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO checkin (season_id, discord_id, player_id, battletag, checked_in_at) VALUES (?, ?, ?, ?, ?)",
             (
-                user.discord_id,
-                user.player_id,
-                user.battletag,
-                user.linked_at,
-                user.checked_in,
+                checkin.season_id,
+                checkin.discord_id,
+                checkin.player_id,
+                checkin.battletag,
+                checkin.checked_in_at.isoformat(),
             ),
         )
         self.connection.commit()
+
+    def upsert_setting(self, key: str, value: str) -> None:
+        cursor = self.create_cursor()
+        cursor.execute("INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)", (key, value))
+        self.connection.commit()
+
+    def fetch_setting(self, key: str) -> str | None:
+        cursor = self.create_cursor()
+        cursor.execute("SELECT value FROM setting WHERE key = ?", (key,))
+        row = cursor.fetchone()
+        return row[0] if row else None
 
     def fetch_discord_object(self, type: str | None = None, type_id: int | None = None) -> DiscordObject:
         cursor = self.create_cursor()
@@ -102,10 +119,10 @@ class Connection:
             parameters.append(team_id)
         cursor.execute(sql_query, parameters)
         obj = cursor.fetchall()
-        if len(obj) > 1:
-            raise sqlite3.DatabaseError(f"Found too many created objects with sql {sql_query}")
-        elif not obj:
+        if not obj:
             raise sqlite3.DatabaseError(f"Couldn't find created object with sql {sql_query}")
+        elif len(obj) > 1:
+            raise sqlite3.DatabaseError(f"Found too many created objects with sql {sql_query}")
         obj = obj[0]
         type = self.fetch_discord_object(type_id=obj[1])
         return CreatedObject(obj[0], type, obj[2], obj[3], obj[4])
@@ -117,7 +134,7 @@ class Connection:
         objs = cursor.fetchall()
         return [CreatedObject(o[0], DISCORD_OBJECTS[o[1]], o[2], o[3], o[4]) for o in objs]
 
-    def delete_all_created_objects(self) -> None:
+    def delete_created_object(self, id: int) -> None:
         cursor = self.create_cursor()
-        cursor.execute("DELETE FROM created_object")
+        cursor.execute("DELETE FROM created_object WHERE id = ?", (id,))
         self.connection.commit()

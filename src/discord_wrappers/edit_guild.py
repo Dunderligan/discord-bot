@@ -5,6 +5,7 @@ from discord import (
     Forbidden,
     Guild,
     Member,
+    NotFound,
     PermissionOverwrite,
     Role,
     TextChannel,
@@ -12,13 +13,17 @@ from discord import (
 )
 
 
+class MissingPermissions(Exception):
+    """Raised when the bot lacks the Discord permissions needed for an action."""
+
+
 async def give_member_roles(member: Member, roles: list[Role]) -> None:
     """Gives member roles in list, assuming bot has sufficient permissions."""
     try:
         await sleep(0.2)
         await member.add_roles(*roles)
-    except Forbidden:
-        raise Forbidden(f"Bot lacking permissions to give user {member.name} roles.")
+    except Forbidden as e:
+        raise MissingPermissions(f"Bot lacking permissions to give user {member.name} roles.") from e
 
 
 async def rename_member(member: Member, nickname: str | None = None) -> None:
@@ -26,12 +31,12 @@ async def rename_member(member: Member, nickname: str | None = None) -> None:
     If nickname is None, then the nickname will be cleared."""
     if nickname is not None:
         # trims nickname so it doesn't exceed 32 character limit
-        nickname = nickname[:31]
+        nickname = nickname[:32]
     try:
         await sleep(0.2)
         await member.edit(nick=nickname)
-    except Forbidden:
-        raise Forbidden(f"Bot lacking permissions to rename user {member.name}")
+    except Forbidden as e:
+        raise MissingPermissions(f"Bot lacking permissions to rename user {member.name}") from e
 
 
 async def create_text_channel(category: CategoryChannel, name: str, overwrites: dict[Role, PermissionOverwrite]) -> TextChannel:
@@ -39,8 +44,8 @@ async def create_text_channel(category: CategoryChannel, name: str, overwrites: 
     try:
         await sleep(0.2)
         return await category.create_text_channel(name=name, overwrites=overwrites)
-    except Forbidden:
-        raise Forbidden("Bot lacking permissions to create text channel")
+    except Forbidden as e:
+        raise MissingPermissions("Bot lacking permissions to create text channel") from e
     except TypeError:
         raise TypeError(f"Recieved overwrites in invalid format: {overwrites}")
 
@@ -50,8 +55,8 @@ async def create_voice_channel(category: CategoryChannel, name: str, overwrites:
     try:
         await sleep(0.2)
         return await category.create_voice_channel(name=name, overwrites=overwrites, user_limit=user_limit)
-    except Forbidden:
-        raise Forbidden("Bot lacking permissions to create voice channel")
+    except Forbidden as e:
+        raise MissingPermissions("Bot lacking permissions to create voice channel") from e
     except TypeError:
         raise TypeError(f"Recieved overwrites in invalid format: {overwrites}")
 
@@ -61,8 +66,8 @@ async def create_category_channel(guild: Guild, name: str, overwrites: dict[Role
     try:
         await sleep(0.2)
         return await guild.create_category(name=name, overwrites=overwrites)
-    except Forbidden:
-        raise Forbidden("Bot lacking permissions to create category")
+    except Forbidden as e:
+        raise MissingPermissions("Bot lacking permissions to create category") from e
     except TypeError:
         raise TypeError(f"Recieved overwrites in invalid format: {overwrites}")
 
@@ -72,18 +77,20 @@ async def create_role(guild: Guild, name: str) -> Role:
     try:
         await sleep(0.2)
         return await guild.create_role(name=name, hoist=True, mentionable=True)
-    except Forbidden:
-        raise Forbidden("Bot lacking permissions to create role")
+    except Forbidden as e:
+        raise MissingPermissions("Bot lacking permissions to create role") from e
 
 
 async def delete_from_id(guild: Guild, id: int) -> None:
-    """Deletes a role, channel, or category from the guild."""
+    """Deletes a role, channel, or category from the guild. Does nothing if it's already gone."""
+    obj = guild.get_channel(id) or guild.get_role(id)
+    if obj is None:
+        print(f"Object with id {id} is already deleted.")
+        return
     try:
         await sleep(0.2)
-        matches = list(filter(lambda o: o.id == id, list(guild.channels) + list(guild.roles)))
-        if len(matches) != 1:
-            print("Found 0 or too many matching objects.")
-            return
-        await matches[0].delete()
-    except Forbidden:
-        raise Forbidden("Bot lacking permissions to create role")
+        await obj.delete()
+    except NotFound:
+        print(f"Object with id {id} is already deleted.")
+    except Forbidden as e:
+        raise MissingPermissions(f"Bot lacking permissions to delete {obj.name}") from e

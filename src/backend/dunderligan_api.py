@@ -47,14 +47,16 @@ class DunderliganAPI:
         )
 
     def checkin_player(
-        self, season_id: str, discord_id: str, battletag: str
-    ) -> Player:
-        response: CheckinResponse = self.network.post(
+        self, season_id: str, discord_id: int, battletag: str
+    ) -> CheckinResponse:
+        return self.network.post(
             f"checkin/{season_id}/{discord_id}",
             {"battletag": battletag},
             CheckinResponse,
         )
-        return response.player
+
+    def get_checkin(self, season_id: str, discord_id: int) -> CheckinResponse:
+        return self.network.get(f"checkin/{season_id}/{discord_id}", CheckinResponse)
 
     def get_seasons(self) -> list[Season]:
         response: SeasonResponse = self.network.get("season", SeasonResponse)
