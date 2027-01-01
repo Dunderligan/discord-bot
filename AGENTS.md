@@ -21,9 +21,14 @@ Run from the repository root:
 ```sh
 .venv/bin/python -m unittest discover tests   # offline tests, no .env or network needed
 DATABASE_PATH=test.db .venv/bin/python -u src/main.py   # start the bot (ask first)
+docker compose up -d --build                  # build and start the Docker deployment
+docker compose logs -f bot                    # follow logs
+docker compose down                           # stop the container (keeps the database volume)
 ```
 
 `DATABASE_PATH` set in the shell takes precedence over `.env`. For testing, `DUNDERLIGAN_API_ENDPOINT` should be `https://dev.dunderligan.se/api`.
+
+Docker deployments use `compose.yaml`, which sets `DATABASE_PATH=/data/dunderligan.db` and stores `/data` in the named volume `dunderligan-data`. The database persists across container restarts and recreation as long as the volume is not removed with `docker compose down -v`. The container runs as UID `10001`; if using a bind mount instead of the named volume, make sure that UID can write to it. Files copied in with `docker compose cp` are owned by root and must be given to `app:app`, see `README.md`.
 
 ## Structure
 
@@ -94,5 +99,5 @@ Update this section when something important changes.
 - Live testing: simple admin-user check-in and setup testing passed on the test server. Still worth manually checking non-admin check-in, successful captain rename, and team/observer/captain permission visibility as changes are made.
 - Refactored (2027-01-01): split handlers/services and commands, centralized messages, simplified the database schema (with automatic migration), and consolidated modals and Discord object creation.
 - Done: proper logging via `src/logging_config.py` (`LOG_LEVEL` and optional `LOG_FILE` environment variables).
-- Next: a working Docker image (`Dockerfile` starts `src/bot.py`, which doesn't exist, and the database needs persistent storage).
+- Done: Docker deployment (`Dockerfile`, `.dockerignore`, `compose.yaml`) with a persistent SQLite volume at `/data/dunderligan.db` and optional rotating file logs at `/data/bot.log`. The image was built and its persistence tested with Podman, without starting the bot. `compose.yaml` has not been run, and nothing is tested on the deployment server.
 - Later: match-booking, rescheduling, result reporting, then YouTube and Twitch notifications.

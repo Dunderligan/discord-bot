@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+.vscode
+__pycache__
+*.py[cod]
+*.db
+*.log
+logs
+tests
+docs
+.env
+config.toml

@@ -1,0 +1,25 @@
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: dunderligan-bot:latest
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env
+    environment:
+      DATABASE_PATH: /data/dunderligan.db
+      LOG_FILE: /data/bot.log
+    volumes:
+      - dunderligan-data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  dunderligan-data:
+    # fixed name, so that renaming the project folder doesn't start an empty database
+    name: dunderligan-data
