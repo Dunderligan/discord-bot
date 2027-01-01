@@ -1,6 +1,7 @@
 from discord import ButtonStyle, Interaction, SelectOption
 from discord.ui import Button, Select, View, button
 
+import messages
 from models import Season
 
 MAX_SELECT_OPTIONS = 25
@@ -11,13 +12,13 @@ class ConfirmView(View):
         super().__init__(timeout=60)
         self.confirmed: bool = False
 
-    @button(label="Radera och skapa nytt", style=ButtonStyle.danger)
+    @button(label=messages.CONFIRM_DELETE, style=ButtonStyle.danger)
     async def confirm(self, interaction: Interaction, button: Button) -> None:
         self.confirmed = True
         await interaction.response.defer()
         self.stop()
 
-    @button(label="Avbryt", style=ButtonStyle.secondary)
+    @button(label=messages.CONFIRM_CANCEL, style=ButtonStyle.secondary)
     async def cancel(self, interaction: Interaction, button: Button) -> None:
         await interaction.response.defer()
         self.stop()
@@ -30,7 +31,7 @@ class SeasonSelectView(View):
         # the API returns the oldest season first
         newest_seasons = list(reversed(seasons))[:MAX_SELECT_OPTIONS]
         self.select: Select = Select(
-            placeholder="Välj säsong",
+            placeholder=messages.SEASON_SELECT_PLACEHOLDER,
             options=[SelectOption(label=s.name[:100], value=s.id) for s in newest_seasons],
         )
         self.select.callback = self._on_select

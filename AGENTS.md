@@ -28,22 +28,26 @@ DATABASE_PATH=test.db .venv/bin/python -u src/main.py   # start the bot (ask fir
 ## Structure
 
 - `src/main.py`: entry point, connects the parts below.
-- `src/discord_wrappers/bot.py`: slash command definitions, which only forward to `DiscordHandler`.
-- `src/discord_wrappers/discord_client.py`: `DiscordHandler`, the logic behind each command.
-- `src/discord_wrappers/edit_guild.py`: creates, edits, and deletes Discord objects.
-- `src/discord_wrappers/views.py`, `send_modal.py`: buttons, menus, and prompts.
-- `src/backend/backend_client.py`: `Backend`, the only way for the Discord code to reach the database and API.
-- `src/backend/database.py`, `sqlite_database.py`: storage of created objects, checkins, and settings.
+- `src/config.py`, `messages.py`: environment configuration and all Swedish user-facing messages.
+- `src/models.py`, `battletag.py`, `checkin_workflow.py`: API models and Discord-independent use cases.
+- `src/discord_wrappers/bot.py`: starts the Discord bot.
+- `src/discord_wrappers/commands/`: slash command definitions, which only forward to `DiscordHandler`.
+- `src/discord_wrappers/discord_handler.py`: thin facade forwarding to the feature handlers.
+- `src/discord_wrappers/handlers/`: one handler per feature (`checkin.py`, `setup.py`, `settings.py`).
+- `src/discord_wrappers/edit_guild.py`, `object_registry.py`: creates, edits, and deletes Discord objects, and records each creation immediately.
+- `src/discord_wrappers/modals.py`, `views.py`, `overrides.py`: prompts, buttons/menus, and permission overwrites.
+- `src/backend/backend_client.py`: `Backend`, the only way for the Discord code to reach the database and API. Internals are split into `checkins.py`, `created_objects.py`, and `settings.py`.
+- `src/backend/database.py`, `database_models.py`: storage of created objects, checkins, and settings.
 - `src/backend/dunderligan_api.py`, `network.py`: website API.
-- `src/cogs/`: old code that can't be imported. Kept as reference: `_setup.py` describes the channel layout, `_youtube_integration.py` the notifications.
-- `tests/fakes.py`: fake website and Discord objects used by the tests.
+- `docs/legacy/cogs/`: old code that can't be imported. Kept as reference: `_setup.py` describes the channel layout, `_youtube_integration.py` the notifications.
+- `tests/fakes.py`, `support.py`: fake website and Discord objects, and the shared test fixture.
 
 ## Good to know
 
 - API docs: https://github.com/Dunderligan/web/blob/master/docs/api.md
 - API calls are blocking, so call them with `asyncio.to_thread`. Database calls must stay on the main thread.
 - `GET /season` doesn't include teams. Use `GET /division/[id]`.
-- Checkin finds team roles by roster ID, so store them with `store_role_id(role.id, season.id, division.id, roster.id)`.
+- Checkin finds team roles by roster ID, so store them with `store_created_object(role.id, DiscordObjectType.ROLE, season.id, division.id, roster.id)`.
 - A 409 at checkin means that either the Discord user or the battletag is already checked in. `Backend.checkin_player` handles both.
 - Checkins can't be deleted through the API.
 - Interaction replies can only be edited for 15 minutes.
@@ -54,6 +58,7 @@ DATABASE_PATH=test.db .venv/bin/python -u src/main.py   # start the bot (ask fir
 Update this section when something important changes.
 
 - Done: checkin, admin-only `/setup` with confirmation, and the `/set_*` commands. Tested on the test server, except `/set_observer_role`, `/setup` as a non-admin, and a successful captain rename.
-- In progress, by the user: the rest of `/setup`. It only creates the info category of the first division, without permissions or team roles. `overrides.py` and `utility.py` are unfinished parts of this.
+- Refactored (2027-01-01): split handlers/services and commands, centralized messages, simplified the database schema (with automatic migration), and consolidated modals and Discord object creation.
+- In progress, by the user: the rest of `/setup`. It only creates the info category of the first division, without permissions or team roles. `overrides.py` contains the permission overwrite helpers for this.
 - Next: proper logging instead of `print`, and a working Docker image (`Dockerfile` starts `src/bot.py`, which doesn't exist, and the database needs persistent storage).
 - Later: match-booking, rescheduling, result reporting, then YouTube and Twitch notifications.

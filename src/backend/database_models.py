@@ -1,31 +1,32 @@
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 
-@dataclass
-class DiscordObject:
-    id: int
-    type: str
+class DiscordObjectType(StrEnum):
+    ROLE = "role"
+    CATEGORY = "category"
+    TEXT_CHANNEL = "text_channel"
+    VOICE_CHANNEL = "voice_channel"
 
 
 @dataclass
 class CreatedObject:
-    """Class representing a discord object created by the discord bot.
-    The types of objects that exist are defined by another table. Each CreatedObject has to have a discord id,
-    season id, and type. Division and team id:s are not mandatory and should be set to NONE or -1 if missing.
-    Season, division, and team id:s are meant for finding the right channel/role/category the request is looking for.
+    """A Discord object created by the bot, and the season/division/team it belongs to.
+
+    division_id and team_id are optional: not every object belongs to a division or team.
     """
 
     id: int
-    type: DiscordObject
+    type: DiscordObjectType
     season_id: str
-    division_id: str
-    team_id: str
+    division_id: str | None
+    team_id: str | None
 
 
 @dataclass
 class Checkin:
-    """Class linking a discord user to a player for a specific season."""
+    """Links a Discord user to a player for a specific season."""
 
     season_id: str
     discord_id: int

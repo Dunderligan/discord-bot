@@ -1,8 +1,10 @@
 """
-Script defining the different models used by the Dunderligan API
-as well as the Discord bot. The models are all dataclasses, defining
-their parameters alongside a from_json constructor.
+Domain models used by the Dunderligan API and the Discord bot.
+All models are dataclasses with a from_json classmethod that maps the
+API's JSON fields to snake_case Python attributes.
 """
+
+from __future__ import annotations
 
 from dataclasses import dataclass
 
@@ -13,29 +15,31 @@ class Roster:
     name: str
     slug: str
 
-    def from_json(json: dict):
-        return Roster(json.get("id"), json.get("name"), json.get("slug"))
+    @classmethod
+    def from_json(cls, json: dict) -> Roster:
+        return cls(json["id"], json["name"], json["slug"])
 
 
 @dataclass
 class Membership:
-    rank: str
-    tier: int
-    sr: int
+    rank: str | None
+    tier: int | None
+    sr: int | None
     is_captain: bool
-    registered_name: str
+    registered_name: str | None
     roster: Roster
     role: str
 
-    def from_json(json: dict):
-        return Membership(
+    @classmethod
+    def from_json(cls, json: dict) -> Membership:
+        return cls(
             json.get("rank"),
             json.get("tier"),
             json.get("sr"),
-            json.get("isCaptain"),
+            json["isCaptain"],
             json.get("registeredName"),
-            Roster.from_json(json.get("roster")),
-            json.get("role"),
+            Roster.from_json(json["roster"]),
+            json["role"],
         )
 
 
@@ -45,11 +49,12 @@ class Player:
     battletag: str
     memberships: list[Membership]
 
-    def from_json(json: dict):
-        return Player(
-            json.get("id"),
-            json.get("battletag"),
-            [Membership.from_json(m) for m in json.get("memberships")],
+    @classmethod
+    def from_json(cls, json: dict) -> Player:
+        return cls(
+            json["id"],
+            json["battletag"],
+            [Membership.from_json(m) for m in json.get("memberships", [])],
         )
 
 
@@ -58,8 +63,9 @@ class Bracket:
     id: str
     name: str
 
-    def from_json(json: dict):
-        return Bracket(json.get("id"), json.get("name"))
+    @classmethod
+    def from_json(cls, json: dict) -> Bracket:
+        return cls(json["id"], json["name"])
 
 
 @dataclass
@@ -67,18 +73,16 @@ class Group:
     id: str
     name: str
     slug: str
-    rosters: list[
-        Roster
-    ]  # rosters may be an empty list, some requests return groups without rosters
+    rosters: list[Roster]  # rosters may be an empty list, some requests return groups without rosters
 
-    def from_json(json: dict):
-        return Group(
-            json.get("id"),
-            json.get("name"),
-            json.get("slug"),
-            [Roster.from_json(r) for r in json.get("rosters")]
-            if json.get("rosters")
-            else [],
+    @classmethod
+    def from_json(cls, json: dict) -> Group:
+        rosters = json.get("rosters") or []
+        return cls(
+            json["id"],
+            json["name"],
+            json["slug"],
+            [Roster.from_json(r) for r in rosters],
         )
 
 
@@ -90,13 +94,14 @@ class Division:
     groups: list[Group]
     brackets: list[Bracket]
 
-    def from_json(json: dict):
-        return Division(
-            json.get("id"),
-            json.get("name"),
-            json.get("slug"),
-            [Group.from_json(g) for g in json.get("groups")],
-            [Bracket.from_json(b) for b in json.get("brackets")],
+    @classmethod
+    def from_json(cls, json: dict) -> Division:
+        return cls(
+            json["id"],
+            json["name"],
+            json["slug"],
+            [Group.from_json(g) for g in json.get("groups", [])],
+            [Bracket.from_json(b) for b in json.get("brackets", [])],
         )
 
 
@@ -105,20 +110,21 @@ class Season:
     id: str
     name: str
     slug: str
-    legacyRanks: bool
+    legacy_ranks: bool
     hidden: bool
-    startedAt: str
-    endedAt: str | None
+    started_at: str
+    ended_at: str | None
     divisions: list[Division]
 
-    def from_json(json: dict):
-        return Season(
-            json.get("id"),
-            json.get("name"),
-            json.get("slug"),
-            json.get("legacyRanks"),
-            json.get("hidden"),
-            json.get("startedAt"),
+    @classmethod
+    def from_json(cls, json: dict) -> Season:
+        return cls(
+            json["id"],
+            json["name"],
+            json["slug"],
+            json["legacyRanks"],
+            json["hidden"],
+            json["startedAt"],
             json.get("endedAt"),
-            [Division.from_json(d) for d in json.get("divisions")],
+            [Division.from_json(d) for d in json.get("divisions", [])],
         )

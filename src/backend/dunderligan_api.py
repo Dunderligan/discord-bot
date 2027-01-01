@@ -5,6 +5,8 @@ requests the bot will make towards the API, might be separated in the
 future if there are many added response types.
 """
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -18,26 +20,31 @@ class CheckinResponse:
     checked_in_at: datetime
     player: Player
 
-    def from_json(json: dict):
-        return CheckinResponse(
-            json.get("discordId"),
-            datetime.fromisoformat(json.get("checkedInAt")),
-            Player.from_json(json.get("player")),
+    @classmethod
+    def from_json(cls, json: dict) -> CheckinResponse:
+        return cls(
+            json["discordId"],
+            datetime.fromisoformat(json["checkedInAt"]),
+            Player.from_json(json["player"]),
         )
+
 
 @dataclass
 class SeasonResponse:
     seasons: list[Season]
 
-    def from_json(json: dict):
-        return SeasonResponse([Season.from_json(s) for s in json.get("seasons")])
+    @classmethod
+    def from_json(cls, json: dict) -> SeasonResponse:
+        return cls([Season.from_json(s) for s in json["seasons"]])
+
 
 @dataclass
 class DivisionResponse:
     division: Division
 
-    def from_json(json: dict):
-        return DivisionResponse(Division.from_json(json))
+    @classmethod
+    def from_json(cls, json: dict) -> DivisionResponse:
+        return cls(Division.from_json(json))
 
 
 class DunderliganAPI:

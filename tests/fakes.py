@@ -185,7 +185,7 @@ class FakeInteraction:
         self.channel_id = channel_id
         self.messages: list[str] = []
         self.on_view = None
-        self.battletag: str | None = None
+        self.modal_answers: list[str] | None = None
         self.modal_interaction: FakeInteraction | None = None
         self.response = SimpleNamespace(
             defer=AsyncMock(),
@@ -197,11 +197,20 @@ class FakeInteraction:
         self._record(content)
 
     async def _send_modal(self, modal):
-        if self.battletag is None:
+        if self.modal_answers is None:
             modal.stop()
             return
         self.modal_interaction = FakeInteraction(self.guild, self.user)
-        modal.input.component._value = self.battletag
+        answers = list(self.modal_answers)
+        for item in modal.children:
+            if not answers:
+                break
+            component = getattr(item, "component", item)
+            value = answers.pop(0)
+            if isinstance(component, discord.ui.Select):
+                component._values = [value]
+            else:
+                component._value = value
         await modal.on_submit(self.modal_interaction)
 
     async def edit_original_response(self, content: str, view=None):
