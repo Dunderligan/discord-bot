@@ -6,9 +6,13 @@ services:
     image: dunderligan-bot:latest
     restart: unless-stopped
     init: true
-    env_file:
-      - .env
     environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?DISCORD_TOKEN is required}
+      DISCORD_SERVER_ID: ${DISCORD_SERVER_ID:?DISCORD_SERVER_ID is required}
+      DUNDERLIGAN_API_ENDPOINT: ${DUNDERLIGAN_API_ENDPOINT:?DUNDERLIGAN_API_ENDPOINT is required}
+      DUNDERLIGAN_API_KEY: ${DUNDERLIGAN_API_KEY:?DUNDERLIGAN_API_KEY is required}
+      YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_PATH: /data/dunderligan.db
       LOG_FILE: /data/bot.log
     volumes:

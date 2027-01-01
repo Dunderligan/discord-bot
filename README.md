@@ -2,13 +2,14 @@
 
 Discord bot for the Swedish Overwatch tournament Dunderligan. It works alongside [dunderligan.se](https://dunderligan.se) and uses the website's API for season data and player check-ins.
 
-The project specification and decisions are in [`what.md`](what.md). Agent-specific development notes are in [`AGENTS.md`](AGENTS.md).
+The bot runs in Docker and is deployed via [Coolify](https://coolify.io). The project specification and decisions are in [`what.md`](what.md). Agent-specific development notes are in [`AGENTS.md`](AGENTS.md).
 
 ## Requirements
 
-For Docker deployment (recommended):
+For deployment (recommended):
 
-- Docker Engine with the Docker Compose plugin (`docker compose version`).
+- A server with Coolify managing Docker.
+- A Git repository containing this project.
 
 For local development without Docker:
 
@@ -17,16 +18,18 @@ For local development without Docker:
 
 ## Environment variables
 
-Create a `.env` file in the repository root. Never commit it or share its contents.
+Never commit `.env` or share its contents.
+
+The repository `.env` is not deployed. When deploying with Coolify, add the variables under the application's **Environment Variables** tab. For local development, create a `.env` file in the repository root.
+
+Example values:
 
 ```env
 DISCORD_TOKEN=your-bot-token
 DISCORD_SERVER_ID=your-discord-server-id
 DUNDERLIGAN_API_ENDPOINT=https://dunderligan.se/api
 DUNDERLIGAN_API_KEY=your-website-api-key
-DATABASE_PATH=local.db
 LOG_LEVEL=INFO
-LOG_FILE=logs/bot.log
 ```
 
 Required:
@@ -37,7 +40,6 @@ Required:
 | `DISCORD_SERVER_ID` | Discord server ID where the bot's commands are registered. |
 | `DUNDERLIGAN_API_ENDPOINT` | Website API base URL, including `/api`. Use `https://dev.dunderligan.se/api` for the test environment. |
 | `DUNDERLIGAN_API_KEY` | Website API key with the privileges needed for check-ins. |
-| `DATABASE_PATH` | Path to the SQLite database. Docker Compose sets this to `/data/dunderligan.db`. |
 
 Optional:
 
@@ -45,7 +47,15 @@ Optional:
 | --- | --- |
 | `YOUTUBE_API_KEY` | Reserved for the planned YouTube integration. |
 | `LOG_LEVEL` | Log level, default `INFO`. |
-| `LOG_FILE` | Optional log file path. Logs always go to stdout as well. Docker Compose sets this to `/data/bot.log`. |
+
+Docker Compose sets these automatically:
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_PATH` | `/data/dunderligan.db` (inside the persistent volume). |
+| `LOG_FILE` | `/data/bot.log` (inside the persistent volume; logs also go to stdout). |
+
+Set `DATABASE_PATH` yourself only when running the Docker image without `compose.yaml`, or for local development (for example `local.db`).
 
 Use a **separate database per Discord server**. Do not share one database file between deployments for different servers.
 
@@ -65,7 +75,7 @@ Use a **separate database per Discord server**. Do not share one database file b
    - Speak
 
    Make sure the bot's role is higher than the team, captain, and observer roles it needs to create or assign. The bot cannot rename the server owner.
-5. Start the bot (see below). Slash commands are registered for `DISCORD_SERVER_ID` on startup.
+5. Deploy the bot (see below). Slash commands are registered for `DISCORD_SERVER_ID` on startup.
 6. Run the initial setup commands in Discord as a server administrator:
    - `/set_admin_role` — role allowed to use the bot's admin commands.
    - `/set_captain_role` — role given to captains at check-in.
@@ -75,31 +85,28 @@ Use a **separate database per Discord server**. Do not share one database file b
 
 `/setup` only deletes Discord objects recorded in the bot's database. Persistent channels are never touched.
 
-## Deploy with Docker
+## Deploy with Coolify
 
-Docker Compose is the recommended deployment method. The provided `compose.yaml`:
+The provided `compose.yaml` is set up for Coolify's **Docker Compose** build pack. It:
 
 - Builds `Dockerfile`.
-- Reads configuration from `.env`.
-- Forces `DATABASE_PATH=/data/dunderligan.db` and `LOG_FILE=/data/bot.log`.
+- Passes the required environment variables from Coolify into the container.
+- Sets `DATABASE_PATH=/data/dunderligan.db` and `LOG_FILE=/data/bot.log`.
 - Stores `/data` in the named volume `dunderligan-data`.
 - Restarts automatically unless stopped manually.
 - Rotates Docker's stdout logs.
 
-From the repository root:
+Steps:
 
-```sh
-docker compose up -d --build
-```
+1. In Coolify, create a new resource from the project's Git repository.
+2. Choose the **Docker Compose** build pack and use `compose.yaml` from the repository root.
+3. Add the required environment variables from the table above under **Environment Variables**. Add optional ones if needed.
+4. Deploy. Coolify builds the image and starts the bot.
+5. Open the application's **Logs** tab in Coolify to follow stdout, or inspect `/data/bot.log` in the volume.
 
-Check that it is running:
+The bot only makes outbound connections to Discord and the Dunderligan API; no inbound ports or domain need to be configured.
 
-```sh
-docker compose ps
-docker compose logs -f bot
-```
-
-The bot only makes outbound connections to Discord and the Dunderligan API; no inbound ports need to be opened.
+If you use Coolify's **Dockerfile** build pack instead of Docker Compose, you must also add persistent storage mounted at `/data` and set `DATABASE_PATH=/data/dunderligan.db` and `LOG_FILE=/data/bot.log` manually.
 
 ### Persistent data
 
@@ -109,30 +116,23 @@ The SQLite database lives inside the Docker volume, not inside the container fil
 - Optional rotating log file: `/data/bot.log`
 - Volume: `dunderligan-data`
 
-The data survives container restarts, crashes, image rebuilds, and `docker compose down`. Only `docker compose down -v` (or manually removing the volume) deletes it.
+The data survives container restarts, crashes, Coolify redeploys, image rebuilds, and compose restarts. Deleting the volume (or the Coolify resource together with its volumes) deletes the database.
 
 The container runs as UID `10001`. If you replace the named volume with a bind mount, make sure UID `10001` can write to the mounted directory.
 
 ### Update the deployment
 
-```sh
-git pull
-docker compose up -d --build
-```
-
-Compose recreates the container with the new image and keeps the existing database volume. Database schema migrations run automatically when the bot starts.
+Push the new commit to the Git repository and trigger **Redeploy** in Coolify (or enable automatic deployment). The container is recreated with the new image and keeps the existing database volume. Database schema migrations run automatically when the bot starts.
 
 ### Stop the deployment
 
-```sh
-docker compose down
-```
+Use Coolify's **Stop** action. This keeps the persistent volume and database.
 
-This stops and removes the container but keeps the database volume.
+### Back up, restore, and move an existing database
 
-### Back up and restore the database
+These instructions use Docker Compose commands. For a Coolify deployment, run them from the application's Compose project directory on the server (the deployment directory Coolify shows for the application), or through the server terminal. Always stop the bot before copying the SQLite file.
 
-Stop the bot first so the SQLite file is consistent:
+#### Back up and restore
 
 ```sh
 docker compose stop bot
@@ -151,11 +151,11 @@ docker compose start bot
 
 Don't skip the `chown` step. Copied files are owned by root, and the bot then fails with `attempt to write a readonly database`.
 
-### Move an existing database into Docker
+#### Move an existing database into Docker
 
 A new deployment starts with an empty database. If the bot has already been used on the same Discord server without Docker, copy its database in before running any commands. Otherwise the bot doesn't know about the channels and roles it created earlier, so `/setup` creates duplicates and leaves the old ones.
 
-Stop the old bot, then run the following, replacing `local.db` with the path to the existing database:
+Stop the old bot, then run the following from the Compose project directory, replacing `local.db` with the path to the existing database:
 
 ```sh
 docker compose build
@@ -169,13 +169,26 @@ Only do this with a database that belongs to the same Discord server.
 
 ### Troubleshooting
 
-If `docker compose ps` shows that the bot keeps restarting, check the error with `docker compose logs --tail 50 bot`. Common causes:
+Check the bot's output in Coolify's **Logs** tab, or run `docker compose logs --tail 50 bot` from the Compose project directory. Common causes:
 
-- `Missing required environment variable`: a value is missing in `.env`.
+- `Missing required environment variable`: a value is missing in Coolify's environment variables.
 - `LoginFailure`: `DISCORD_TOKEN` is wrong.
 - `PrivilegedIntentsRequired`: the intents under [Discord bot setup](#discord-bot-setup) aren't enabled.
 
-After changing `.env`, run `docker compose up -d` to apply it. `docker compose restart` doesn't reload `.env`.
+After changing environment variables in Coolify, trigger **Redeploy** so the container receives the new values. A plain restart does not reload them.
+
+## Run with Docker Compose manually
+
+The same `compose.yaml` can be run directly on a machine with Docker and the Docker Compose plugin, using a local `.env` file.
+
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose logs -f bot
+docker compose down
+```
+
+`docker compose down` keeps the database volume; only `docker compose down -v` removes it.
 
 ## Run locally without Docker
 
