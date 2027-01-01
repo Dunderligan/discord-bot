@@ -75,7 +75,7 @@ Decisions (2026-12-31):
 - Permissions: All players in a team, as well as its managers, may book, reschedule, and report. Admins are a specific Discord role, which should be configurable.
 - Proposals: Opponents are pinged in the Discord server, not sent DMs. One acceptance is enough.
 - Disputed results: A simple button cancels the reporting process. The players contact admins themselves.
-- Season setup: The layout described in src/cogs/_setup.py is correct, with three categories per division (info, clubhouse, voice channels).
+- Season setup: The layout described in docs/legacy/cogs/_setup.py is correct, with three categories per division (info, clubhouse, voice channels).
 - Old seasons: Everything the bot created for the previous season is deleted, including chat history. Persistent channels that exist between seasons must never be touched.
 - Replay codes, map names, and MVPs: Should be stored on the website. Support is being requested from the website maintainer.
 - Notifications: YouTube and Twitch notifications are wanted, but are low priority.

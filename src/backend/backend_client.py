@@ -1,11 +1,11 @@
 from backend.checkins import CheckinService
 from backend.created_objects import CreatedObjectStore
 from backend.database import Database
-from backend.database_models import DiscordObjectType
+from backend.database_models import CreatedObject, DiscordObjectType
 from backend.dunderligan_api import CheckinResponse, DunderliganAPI
 from backend.settings import SettingsStore
 from config import Config
-from models import Player, Season
+from models import Division, Player, Season
 
 
 class Backend:
@@ -40,6 +40,9 @@ class Backend:
     def get_season(self, season_id: str) -> Season | None:
         return next((s for s in self.api.get_seasons() if s.id == season_id), None)
 
+    def get_division(self, division_id: str) -> Division:
+        return self.api.get_division(division_id)
+
     def store_created_object(
         self,
         object_id: int,
@@ -49,6 +52,9 @@ class Backend:
         team_id: str | None = None,
     ) -> None:
         self._created_objects.store(object_id, object_type, season_id, division_id, team_id)
+
+    def get_created_objects(self) -> list[CreatedObject]:
+        return self._created_objects.get_all()
 
     def get_old_object_ids(self) -> list[int]:
         return self._created_objects.get_ids()

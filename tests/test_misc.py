@@ -54,6 +54,8 @@ class ConfigTest(unittest.TestCase):
             loaded = Config()
         self.assertEqual(loaded.discord_server_id, 123)
         self.assertIsNone(loaded.youtube_api_key)
+        self.assertEqual(loaded.log_level, "INFO")
+        self.assertIsNone(loaded.log_file)
 
     def test_rejects_missing_and_invalid_values(self):
         missing = self.required_env()

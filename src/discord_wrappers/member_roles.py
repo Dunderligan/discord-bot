@@ -1,3 +1,5 @@
+import logging
+
 from discord import Guild, HTTPException, Member, Role
 
 import messages
@@ -6,6 +8,8 @@ from battletag import get_battletag_name
 from discord_wrappers import edit_guild
 from discord_wrappers.edit_guild import MissingPermissions
 from models import Player
+
+logger = logging.getLogger(__name__)
 
 
 class MemberRoleAssigner:
@@ -47,14 +51,14 @@ class MemberRoleAssigner:
             try:
                 await edit_guild.give_member_roles(member, roles)
             except (MissingPermissions, HTTPException) as e:
-                print(e)
+                logger.warning("Couldn't give %s roles: %s", member, e, exc_info=e)
                 problems.append(messages.CHECKIN_MISSING_ROLES_PERMISSION)
 
         if is_captain:
             try:
                 await edit_guild.rename_member(member, get_battletag_name(player.battletag))
             except (MissingPermissions, HTTPException) as e:
-                print(e)
+                logger.warning("Couldn't rename %s: %s", member, e, exc_info=e)
                 problems.append(messages.CHECKIN_MISSING_RENAME_PERMISSION)
 
         return problems

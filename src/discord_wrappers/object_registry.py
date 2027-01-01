@@ -1,4 +1,4 @@
-import traceback
+import logging
 from typing import TypeVar
 
 from discord import (
@@ -15,6 +15,8 @@ from backend.database_models import DiscordObjectType
 from discord_wrappers import edit_guild
 
 T = TypeVar("T")
+
+logger = logging.getLogger(__name__)
 
 
 class DiscordObjectRegistry:
@@ -86,9 +88,15 @@ class DiscordObjectRegistry:
                 obj.id, object_type, season_id, division_id, team_id
             )
         except Exception:
-            print(f"Failed to record {object_type.value} {obj.id}, deleting it: {traceback.format_exc()}")
+            logger.exception(
+                "Failed to record %s %s, deleting it", object_type.value, obj.id
+            )
             try:
-                await edit_guild.delete_object(obj)
+                await edit_guild.delete_object(obj, self.guild)
             except Exception:
-                traceback.print_exc()
+                logger.exception(
+                    "Failed to delete %s %s after recording failure",
+                    object_type.value,
+                    obj.id,
+                )
             raise

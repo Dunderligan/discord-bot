@@ -1,8 +1,12 @@
+import logging
+
 import discord
 from discord.ext import commands
 
 from discord_wrappers.commands import register_commands
 from discord_wrappers.discord_handler import DiscordHandler
+
+logger = logging.getLogger(__name__)
 
 
 class Bot:
@@ -21,7 +25,7 @@ class Bot:
     async def _setup_hook(self) -> None:
         """Called once when the bot is ready."""
         await self.bot.tree.sync(guild=self.guild)
-        print(f"We have logged in as {self.bot.user}")
+        logger.info("Logged in as %s", self.bot.user)
 
     async def _start_bot(self) -> None:
         await self.bot.start(self.discord_token)

@@ -11,8 +11,8 @@ UNREACHABLE_API = (
 NO_SEASON = "FEL: Ingen säsong är vald. En admin behöver köra /set_season."
 
 # Ping
-def pong(seconds: float) -> str:
-    return f"Ponged 🏓 in {seconds} seconds"
+def pong(milliseconds: int) -> str:
+    return f"Ponged 🏓 in {milliseconds} ms"
 
 
 # Checkin
@@ -52,6 +52,10 @@ def checkin_problems(message: str, problems: list[str]) -> str:
 # Setup
 SETUP_ALREADY_RUNNING = "FEL: Setup körs redan."
 SETUP_UNKNOWN_SEASON = "FEL: Säsongen hittades inte, eller saknar divisioner."
+SETUP_MISSING_ROLES = (
+    "FEL: Kaptens- och observatörsrollerna måste vara valda och finnas i servern. "
+    "Kör /set_captain_role och /set_observer_role först."
+)
 SETUP_RUN_IN_OTHER_CHANNEL = "FEL: Den här kanalen kommer att raderas. Kör kommandot i en annan kanal."
 SETUP_CANCELLED = "Setup avbröts. Inget har ändrats."
 SETUP_DELETING = "Raderar gamla kanaler och roller..."
@@ -67,17 +71,23 @@ def setup_confirm_no_deletions(season: Season) -> str:
     return f"Skapar kanaler för **{season.name}**. Inget kommer att raderas. Vill du fortsätta?"
 
 
-def setup_confirm_with_deletions(season: Season, names: list[str], max_length: int) -> str:
-    name_list = ""
-    for i, name in enumerate(names):
-        line = f"- {name}\n"
-        if len(name_list) + len(line) > max_length:
-            name_list += f"... och {len(names) - i} till\n"
-            break
-        name_list += line
+SETUP_OBJECT_LABELS = [
+    ("role", "Roller"),
+    ("category", "Kategorier"),
+    ("text_channel", "Textkanaler"),
+    ("voice_channel", "Röstkanaler"),
+]
+
+
+def setup_confirm_with_deletions(season: Season, counts: dict[str, int]) -> str:
+    lines = "\n".join(
+        f"- {label}: {counts[key]}"
+        for key, label in SETUP_OBJECT_LABELS
+        if counts.get(key, 0)
+    )
     return (
-        f"Skapar kanaler för **{season.name}**. Följande {len(names)} kanaler, kategorier och roller "
-        f"**raderas permanent**, inklusive chatthistorik:\n{name_list}Vill du fortsätta?"
+        f"Skapar kanaler för **{season.name}**. Följande objekt **raderas permanent**, "
+        f"inklusive chatthistorik:\n{lines}\nVill du fortsätta?"
     )
 
 

@@ -1,3 +1,4 @@
+import logging
 from asyncio import sleep
 from collections.abc import Awaitable, Callable
 from typing import TypeVar
@@ -14,9 +15,13 @@ from discord import (
     VoiceChannel,
 )
 
+from discord_wrappers.overrides import BOT_PERMS
+
 RATE_LIMIT_DELAY_SECONDS = 0.2
 
 T = TypeVar("T")
+
+logger = logging.getLogger(__name__)
 
 
 class MissingPermissions(Exception):
@@ -106,21 +111,66 @@ async def create_role(guild: Guild, name: str) -> Role:
     )
 
 
-async def delete_object(obj) -> None:
+async def _grant_bot_access(guild: Guild | None, obj) -> bool:
+    """Gives the bot access to a hidden channel so it can be deleted."""
+    if guild is None or guild.me is None or not hasattr(obj, "set_permissions"):
+        return False
+    try:
+        logger.warning("Granting bot access to %s before deleting it", obj.name)
+        await sleep(RATE_LIMIT_DELAY_SECONDS)
+        await obj.set_permissions(
+            guild.me,
+            overwrite=BOT_PERMS,
+            reason="Temporary access to delete old season object",
+        )
+        return True
+    except (Forbidden, NotFound) as e:
+        logger.warning("Couldn't grant bot access to %s: %s", obj.name, e)
+        return False
+
+
+async def delete_object(obj, guild: Guild | None = None) -> None:
     """Deletes a Discord object. Does nothing if it's already gone."""
     await sleep(RATE_LIMIT_DELAY_SECONDS)
     try:
         await obj.delete()
     except NotFound:
-        print(f"Object with id {obj.id} is already deleted.")
+        logger.info("Object with id %s is already deleted.", obj.id)
     except Forbidden as e:
-        raise MissingPermissions(f"Bot lacking permissions to delete {obj.name}") from e
+        if not await _grant_bot_access(guild, obj):
+            raise MissingPermissions(f"Bot lacking permissions to delete {obj.name}") from e
+        try:
+            await sleep(RATE_LIMIT_DELAY_SECONDS)
+            await obj.delete()
+        except NotFound:
+            logger.info("Object with id %s is already deleted.", obj.id)
+        except Forbidden as retry_error:
+            raise MissingPermissions(
+                f"Bot lacking permissions to delete {obj.name}"
+            ) from retry_error
+
+
+async def _fetch_channel(guild: Guild, id: int):
+    try:
+        return await guild.fetch_channel(id)
+    except NotFound:
+        return None
+    except Forbidden:
+        try:
+            channels = await guild.fetch_channels()
+        except Forbidden as e:
+            raise MissingPermissions(
+                f"Bot lacking permissions to find or delete channel {id}"
+            ) from e
+        return next((channel for channel in channels if channel.id == id), None)
 
 
 async def delete_from_id(guild: Guild, id: int) -> None:
     """Deletes a role, channel, or category from the guild. Does nothing if it's already gone."""
     obj = guild.get_channel(id) or guild.get_role(id)
     if obj is None:
-        print(f"Object with id {id} is already deleted.")
-        return
-    await delete_object(obj)
+        obj = await _fetch_channel(guild, id)
+        if obj is None:
+            logger.info("Object with id %s is already deleted.", id)
+            return
+    await delete_object(obj, guild)

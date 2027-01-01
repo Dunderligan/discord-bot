@@ -15,12 +15,12 @@ class ConfirmView(View):
     @button(label=messages.CONFIRM_DELETE, style=ButtonStyle.danger)
     async def confirm(self, interaction: Interaction, button: Button) -> None:
         self.confirmed = True
-        await interaction.response.defer()
+        await interaction.response.edit_message(view=None)
         self.stop()
 
     @button(label=messages.CONFIRM_CANCEL, style=ButtonStyle.secondary)
     async def cancel(self, interaction: Interaction, button: Button) -> None:
-        await interaction.response.defer()
+        await interaction.response.edit_message(view=None)
         self.stop()
 
 
@@ -39,5 +39,5 @@ class SeasonSelectView(View):
 
     async def _on_select(self, interaction: Interaction) -> None:
         self.season_id = self.select.values[0]
-        await interaction.response.defer()
+        await interaction.response.edit_message(view=None)
         self.stop()

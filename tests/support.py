@@ -1,5 +1,6 @@
 """Shared test fixtures for the offline test suite."""
 
+import logging
 import sys
 import unittest
 from pathlib import Path
@@ -16,6 +17,7 @@ from discord_wrappers.discord_handler import DiscordHandler
 
 ADMIN_ROLE = 50
 CAPTAIN_ROLE = 60
+OBSERVER_ROLE = 70
 
 
 async def confirm(view):
@@ -28,13 +30,12 @@ async def cancel(view):
 
 class BotTestCase(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        for patcher in (
-            patch("builtins.print"),
-            patch("traceback.print_exc"),
-            patch.object(edit_guild, "sleep", AsyncMock()),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        original_disable_level = logging.root.manager.disable
+        logging.disable(logging.CRITICAL)
+        self.addCleanup(logging.disable, original_disable_level)
+        patcher = patch.object(edit_guild, "sleep", AsyncMock())
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.website = FakeWebsite()
         self.addCleanup(self.website.close)
         config = SimpleNamespace(
@@ -57,6 +58,7 @@ __all__ = [
     "CAPTAIN_ROLE",
     "BotTestCase",
     "FakeInteraction",
+    "OBSERVER_ROLE",
     "SEASON_ID",
     "cancel",
     "confirm",

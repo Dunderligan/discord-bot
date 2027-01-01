@@ -31,8 +31,11 @@ class CreatedObjectStore:
                 role_ids[team_id] = role.id
         return role_ids
 
+    def get_all(self) -> list[CreatedObject]:
+        return self.database.fetch_all_created_objects()
+
     def get_ids(self) -> list[int]:
-        return [obj.id for obj in self.database.fetch_all_created_objects()]
+        return [obj.id for obj in self.get_all()]
 
     def forget(self, object_id: int) -> None:
         self.database.delete_created_object(object_id)

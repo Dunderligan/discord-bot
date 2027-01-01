@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
+
 from discord import Interaction, SelectOption
 from discord.ui import Label, Modal, Select, TextInput
 
 import messages
+
+logger = logging.getLogger(__name__)
 
 
 class _BaseModal(Modal):
@@ -22,7 +26,7 @@ class _BaseModal(Modal):
         self.stop()
 
     async def on_error(self, interaction: Interaction, error: Exception) -> None:
-        print(error)
+        logger.error("Modal submission failed", exc_info=error)
         if interaction.response.is_done():
             await interaction.followup.send(messages.UNEXPECTED_ERROR, ephemeral=True)
         else:

@@ -1,5 +1,9 @@
+import logging
+
 import discord
 from discord.ext import commands
+
+logger = logging.getLogger(__name__)
 
 
 def register(bot: commands.Bot, guild: discord.Object, handler) -> None:
@@ -8,5 +12,5 @@ def register(bot: commands.Bot, guild: discord.Object, handler) -> None:
     )
     async def checkin(interaction: discord.Interaction):
         """Asks the user for their battletag, and then tries to check them in."""
-        print(f"Received checkin command from {interaction.user}")
+        logger.info("Received checkin command from %s", interaction.user)
         await handler.checkin_user(interaction)

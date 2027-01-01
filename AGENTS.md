@@ -28,7 +28,7 @@ DATABASE_PATH=test.db .venv/bin/python -u src/main.py   # start the bot (ask fir
 ## Structure
 
 - `src/main.py`: entry point, connects the parts below.
-- `src/config.py`, `messages.py`: environment configuration and all Swedish user-facing messages.
+- `src/config.py`, `messages.py`, `logging_config.py`: environment configuration, Swedish user-facing messages, and logging setup.
 - `src/models.py`, `battletag.py`, `checkin_workflow.py`: API models and Discord-independent use cases.
 - `src/discord_wrappers/bot.py`: starts the Discord bot.
 - `src/discord_wrappers/commands/`: slash command definitions, which only forward to `DiscordHandler`.
@@ -52,13 +52,47 @@ DATABASE_PATH=test.db .venv/bin/python -u src/main.py   # start the bot (ask fir
 - Checkins can't be deleted through the API.
 - Interaction replies can only be edited for 15 minutes.
 - Bots can't rename the server owner.
+- Logs go to stdout. Set `LOG_LEVEL` (default `INFO`) and optionally `LOG_FILE` to also write rotating logs to a file.
 
-## Status (2026-12-31)
+## Lessons for agents
+
+### Dunderligan API
+
+- The API uses camelCase JSON keys (`isCaptain`, `registeredName`, `checkedInAt`, `startedAt`); `models.py` maps them to snake_case dataclass fields.
+- `GET /season` returns season/division summaries without team rosters. Fetch `GET /division/[id]` for each division to get groups and rosters. Plan for that extra request before deleting or creating anything.
+- Check-in success can be a `303` redirect; `requests` follows it. A `409` is ambiguous: either this Discord user is already checked in or the battletag belongs to another Discord user. `Backend.checkin_player` re-fetches the user's check-in to tell them apart.
+- API requests are blocking `requests` calls with a 15-second timeout. Always run them through `asyncio.to_thread`; keep database calls on the main thread.
+- Keep the API key secret and never log request headers or `.env` values.
+
+### Discord / discord.py
+
+- Respond to every interaction within 3 seconds. Defer slash commands and admin commands immediately, then edit the deferred response. Component interactions need their own acknowledgement (`edit_message(...)` or `defer()`); don't leave them pending while the original command handler edits the message.
+- Modals have a separate submit interaction. Acknowledge the modal submission before doing slow work, then edit the modal interaction's original response.
+- `Interaction.created_at` comes from the interaction snowflake timestamp, so subtracting it from local wall-clock time can show bogus latency if the host clock differs. Use `bot.latency` for ping.
+- Permission overwrites apply to roles and members. Do not add the configured admin role to channel overwrites: server administrators already have access, and assigning overwrites to an admin role can fail. Explicitly add the bot member (`guild.me`) with `view_channel`/`manage_channels` on private channels, otherwise denying `@everyone` can hide the channel from the bot itself.
+- Deleting a hidden channel can return `403 Missing Access`. If deletion is forbidden, grant the bot member access via `set_permissions` and retry before giving up.
+- `READ_PERMS` deliberately leaves `send_messages` neutral instead of explicitly denying it, so `@everyone`'s deny still applies while a separate captain role can explicitly allow writing in `rapportera-bans`.
+- Channel names have different rules/components: text channels are normalized to lowercase with hyphens, while voice channels keep the full team name including spaces and capitalization. Both have a 100-character limit.
+- `guild.get_channel()` only sees cached channels; for old or hidden channels fall back to `fetch_channel()`/`fetch_channels()`. Roles are in the cache via `guild.get_role()`.
+- `Role.is_assignable()` and `role.is_default()` are useful guards; bots cannot rename the server owner. Role/channel creation requires proper bot permissions and should apply a small rate-limit delay between calls.
+- Use `interaction.response.is_done()` before choosing between an initial response and a follow-up/edit in the global tree error handler.
+
+### Libraries, storage, and tests
+
+- The bot is configured with `python-dotenv`; `DATABASE_PATH`, `LOG_LEVEL`, and `LOG_FILE` can come from the shell or `.env`, with the shell winning.
+- SQLite schema migration from the old `created_object.type_id` schema is automatic in `Database._migrate_created_objects()`. Keep the repository DB layer as the only storage path and preserve the `CreatedObject` metadata (season/division/team) needed for lookups.
+- Use `DiscordObjectRegistry` for all setup-created objects. It records objects immediately and deletes them if recording fails; never create objects without recording them.
+- Logging uses stdlib `logging`: stdout by default, plus optional rotating file logging. Use module loggers, never `print`, and keep user messages in `messages.py` in Swedish while logs/code stay in English.
+- Offline tests use only local fakes: `FakeWebsite` emulates auth, redirects, and errors; `FakeGuild` uses hashable `FakeObject` roles (roles are dict keys in overwrites); `FakeInteraction` tracks response state and modal answers; `edit_guild.sleep` is patched. Add tests for permission overwrites and hidden-object cleanup when changing setup.
+- Avoid relying on real Discord/server/API behavior in tests; run `.venv/bin/python -m unittest discover tests` freely, and only test against live Discord/API after asking.
+
+## Status (2027-01-01)
 
 Update this section when something important changes.
 
-- Done: checkin, admin-only `/setup` with confirmation, and the `/set_*` commands. Tested on the test server, except `/set_observer_role`, `/setup` as a non-admin, and a successful captain rename.
+- Done: checkin, admin-only `/setup` with confirmation, and the `/set_*` commands. `/setup` creates team roles first, then all three categories per division (info, clubhouse, voice channels) with permission overwrites for observers, captains, and teams. Admins are not given channel overwrites; they see private channels through Discord administrator permissions.
+- Live testing: simple admin-user check-in and setup testing passed on the test server. Still worth manually checking non-admin check-in, successful captain rename, and team/observer/captain permission visibility as changes are made.
 - Refactored (2027-01-01): split handlers/services and commands, centralized messages, simplified the database schema (with automatic migration), and consolidated modals and Discord object creation.
-- In progress, by the user: the rest of `/setup`. It only creates the info category of the first division, without permissions or team roles. `overrides.py` contains the permission overwrite helpers for this.
-- Next: proper logging instead of `print`, and a working Docker image (`Dockerfile` starts `src/bot.py`, which doesn't exist, and the database needs persistent storage).
+- Done: proper logging via `src/logging_config.py` (`LOG_LEVEL` and optional `LOG_FILE` environment variables).
+- Next: a working Docker image (`Dockerfile` starts `src/bot.py`, which doesn't exist, and the database needs persistent storage).
 - Later: match-booking, rescheduling, result reporting, then YouTube and Twitch notifications.

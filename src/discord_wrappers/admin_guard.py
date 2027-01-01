@@ -1,7 +1,11 @@
+import logging
+
 from discord import Interaction, Member
 
 import messages
 from backend.backend_client import Backend
+
+logger = logging.getLogger(__name__)
 
 
 def is_admin(backend: Backend, member: Member) -> bool:
@@ -15,6 +19,9 @@ async def require_admin(interaction: Interaction, backend: Backend) -> bool:
     member: Member = interaction.user
     if is_admin(backend, member):
         return True
-    print(f"Denied {member} access to an admin command")
-    await interaction.response.send_message(messages.ADMIN_ONLY, ephemeral=True)
+    logger.warning("Denied %s access to an admin command", member)
+    if interaction.response.is_done():
+        await interaction.edit_original_response(content=messages.ADMIN_ONLY)
+    else:
+        await interaction.response.send_message(messages.ADMIN_ONLY, ephemeral=True)
     return False

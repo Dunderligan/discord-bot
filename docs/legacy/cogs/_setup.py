@@ -11,9 +11,6 @@ Currently, the structure will be as follows:
             information-<div>-<season> [read-only]
             spelartrupper-<div>-<season> [read-only]
             rapportera-bans-<div>-<season> [only captains can write, otherwise read-only]
-            (if showmatch) [text] showmatch-<div> [hidden for @everyone, visible for Showmatch-<Div> role]
-            (if showmatch) [voice] Lag 1 [hidden for @everyone, visible for Showmatch-<Div> role]
-            (if showmatch) [voice] Lag 2 [hidden for @everyone, visible for Showmatch-<Div> role]
 
         A "clubhouse" category, with a text channel for each team in the division:
         <Season> - <Division> - Klubbhus [Hidden for @everyone]

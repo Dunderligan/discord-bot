@@ -1,5 +1,9 @@
+import logging
+
 import discord
 from discord.ext import commands
+
+logger = logging.getLogger(__name__)
 
 
 def register(bot: commands.Bot, guild: discord.Object, handler) -> None:
@@ -9,5 +13,5 @@ def register(bot: commands.Bot, guild: discord.Object, handler) -> None:
     )
     async def setup(interaction: discord.Interaction):
         """Creates categories, channels, and roles for current season."""
-        print(f"Received setup command from user {interaction.user}")
+        logger.info("Received setup command from %s", interaction.user)
         await handler.setup(interaction)

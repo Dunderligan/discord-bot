@@ -12,7 +12,45 @@ API_KEY = "test-key"
 SEASON_ID = "season-1"
 
 
-def make_season(id: str = SEASON_ID, name: str = "Säsong 1") -> dict:
+def make_roster(team_id: str, name: str | None = None) -> dict:
+    return {"id": team_id, "name": name or f"Lag {team_id}", "slug": team_id}
+
+
+def make_division(
+    id: str = "div-1",
+    name: str = "Division 1",
+    slug: str = "1",
+    teams: list | None = None,
+) -> dict:
+    rosters = []
+    for team in teams or []:
+        if isinstance(team, dict):
+            rosters.append(team)
+        elif isinstance(team, tuple):
+            rosters.append(make_roster(*team))
+        else:
+            rosters.append(make_roster(team))
+    groups = (
+        [{"id": f"group-{id}", "name": "Grupp 1", "slug": "1", "rosters": rosters}]
+        if rosters
+        else []
+    )
+    return {
+        "id": id,
+        "name": name,
+        "slug": slug,
+        "groups": groups,
+        "brackets": [],
+    }
+
+
+def make_season(
+    id: str = SEASON_ID,
+    name: str = "Säsong 1",
+    divisions: list[dict] | None = None,
+) -> dict:
+    if divisions is None:
+        divisions = [make_division()]
     return {
         "id": id,
         "name": name,
@@ -21,7 +59,7 @@ def make_season(id: str = SEASON_ID, name: str = "Säsong 1") -> dict:
         "hidden": False,
         "startedAt": "2027-03-01T00:00:00.000Z",
         "endedAt": None,
-        "divisions": [{"id": "div-1", "name": "Division 1", "slug": "1", "groups": [], "brackets": []}],
+        "divisions": divisions,
     }
 
 
@@ -51,6 +89,7 @@ class FakeWebsite:
         self.players: dict[str, dict] = {}
         self.checkins: dict[str, str] = {}
         self.seasons: list[dict] = [make_season()]
+        self.divisions: dict[str, dict] = {"div-1": make_division()}
         self.forced_status: int | None = None
         self.raw_body: bytes | None = None
         website = self
@@ -82,6 +121,14 @@ class FakeWebsite:
                     return
                 if self.path == "/api/season":
                     self.answer(200, {"seasons": website.seasons})
+                    return
+                if self.path.startswith("/api/division/"):
+                    division_id = self.path.split("/")[-1]
+                    division = website.divisions.get(division_id)
+                    if division is None:
+                        self.answer(404)
+                    else:
+                        self.answer(200, division)
                     return
                 battletag = website.checkins.get(self.path.split("/")[-1])
                 if battletag is None:
@@ -126,43 +173,99 @@ def not_found() -> discord.NotFound:
     return discord.NotFound(Mock(status=404, reason="Not Found"), "Unknown Channel")
 
 
+class FakeObject(SimpleNamespace):
+    """Hashable by identity so fake roles can be used as dict keys in overwrites."""
+
+    __hash__ = object.__hash__
+    __eq__ = object.__eq__
+
+
 class FakeGuild:
     def __init__(self):
         self.objects: dict[int, SimpleNamespace] = {}
         self.role_ids: set[int] = set()
         self.next_id = 1000
+        self.default_role = FakeObject(id=0, name="@everyone", kind="role")
+        self.me = FakeObject(id=999, name="DunderliganBot", kind="member")
+        self.creation_log: list[str] = []
 
     def add(self, id: int, name: str, is_role: bool = False) -> SimpleNamespace:
-        obj = SimpleNamespace(id=id, name=name)
+        obj = FakeObject(id=id, name=name, kind="role" if is_role else "object")
 
         async def delete():
-            del self.objects[id]
+            self.objects.pop(id, None)
+            self.role_ids.discard(id)
 
         async def create_text_channel(name: str, overwrites: dict):
-            return self.add_new(name)
+            channel = self.add_new(name)
+            channel.kind = "text_channel"
+            channel.overwrites = overwrites
+            channel.category = obj
+            self.creation_log.append(f"text_channel:{name}")
+            return channel
+
+        async def create_voice_channel(name: str, overwrites: dict, user_limit: int = 0):
+            channel = self.add_new(name)
+            channel.kind = "voice_channel"
+            channel.overwrites = overwrites
+            channel.category = obj
+            channel.user_limit = user_limit
+            self.creation_log.append(f"voice_channel:{name}:{user_limit}")
+            return channel
 
         obj.delete = AsyncMock(side_effect=delete)
         obj.create_text_channel = AsyncMock(side_effect=create_text_channel)
+        obj.create_voice_channel = AsyncMock(side_effect=create_voice_channel)
         self.objects[id] = obj
         if is_role:
             self.role_ids.add(id)
         return obj
 
-    def add_new(self, name: str) -> SimpleNamespace:
+    def add_new(self, name: str, is_role: bool = False) -> SimpleNamespace:
         self.next_id += 1
-        return self.add(self.next_id, name)
+        return self.add(self.next_id, name, is_role=is_role)
 
     async def create_category(self, name: str, overwrites: dict):
-        return self.add_new(name)
+        category = self.add_new(name)
+        category.kind = "category"
+        category.overwrites = overwrites
+        self.creation_log.append(f"category:{name}")
+        return category
+
+    async def create_role(self, name: str, hoist: bool = True, mentionable: bool = True):
+        role = self.add_new(name, is_role=True)
+        role.kind = "role"
+        self.creation_log.append(f"role:{name}")
+        return role
 
     def get_channel(self, id: int):
         return None if id in self.role_ids else self.objects.get(id)
+
+    async def fetch_channel(self, id: int):
+        channel = self.get_channel(id)
+        if channel is None:
+            raise not_found()
+        return channel
+
+    async def fetch_channels(self):
+        return [
+            channel
+            for id in self.objects
+            if (channel := self.get_channel(id)) is not None
+        ]
 
     def get_role(self, id: int):
         return self.objects.get(id) if id in self.role_ids else None
 
     def names(self) -> list[str]:
         return [o.name for o in self.objects.values()]
+
+    def by_name_and_kind(self, name: str, kind: str) -> SimpleNamespace:
+        return next(
+            obj
+            for obj in self.objects.values()
+            if obj.name == name and obj.kind == kind
+        )
 
 
 def make_member(id: int = 1, administrator: bool = False, role_ids: tuple[int, ...] = ()):
@@ -187,16 +290,23 @@ class FakeInteraction:
         self.on_view = None
         self.modal_answers: list[str] | None = None
         self.modal_interaction: FakeInteraction | None = None
+        self._response_done = False
         self.response = SimpleNamespace(
-            defer=AsyncMock(),
+            defer=AsyncMock(side_effect=self._defer),
             send_message=AsyncMock(side_effect=self._send_message),
             send_modal=AsyncMock(side_effect=self._send_modal),
+            is_done=lambda: self._response_done,
         )
 
+    async def _defer(self, *args, **kwargs):
+        self._response_done = True
+
     async def _send_message(self, content: str, ephemeral: bool = False):
+        self._response_done = True
         self._record(content)
 
     async def _send_modal(self, modal):
+        self._response_done = True
         if self.modal_answers is None:
             modal.stop()
             return

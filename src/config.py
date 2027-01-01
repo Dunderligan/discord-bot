@@ -10,6 +10,8 @@ class Config:
     dunderligan_api_key: str
     youtube_api_key: str | None
     database_path: str
+    log_level: str
+    log_file: str | None
 
     def __init__(self):
         load_dotenv()
@@ -24,6 +26,8 @@ class Config:
         self.dunderligan_api_key = self._required("DUNDERLIGAN_API_KEY")
         self.youtube_api_key = getenv("YOUTUBE_API_KEY")
         self.database_path = self._required("DATABASE_PATH")
+        self.log_level = getenv("LOG_LEVEL", "INFO")
+        self.log_file = getenv("LOG_FILE") or None
 
     @staticmethod
     def _required(name: str) -> str:
